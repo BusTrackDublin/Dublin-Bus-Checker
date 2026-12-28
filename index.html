@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dublin buses, live</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f2f5fb;--card:#fff;--ink:#14213d;--line:#d8deea;--brand:#00594f;--accent:#ffd23f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1b2d;--card:#1a2a42;--ink:#eef3fb;--line:#31435f;--brand:#0b7a6c;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:16px/1.4 ui-rounded,-apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:var(--card);border-radius:0 0 20px 20px;box-shadow:0 4px 14px #0002;position:relative;z-index:1000;font-size:13px}
+input,button{font:inherit;font-size:16px;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+button{cursor:pointer;font-weight:600}
+input{flex:1;min-width:0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:6px;margin:8px 0}
+.main{width:100%;min-height:52px;border:0;background:var(--brand);color:#fff;font-size:18px;font-weight:700}
+#status{opacity:.7}
+#map{flex:1;margin-top:-18px;z-index:0}
+#panel{max-height:48%;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;box-shadow:0 -4px 14px #0002;padding:4px 14px calc(8px + env(safe-area-inset-bottom));position:relative;z-index:1000}
+#panel:empty{display:none}
+#panel button{display:block;width:100%;text-align:left;margin:6px 0}
+#panel .due button{width:auto;min-height:36px;padding:4px 12px;font-size:14px}
+.due{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.due>b{min-width:3.2em;text-align:center;padding:6px;border-radius:10px;background:var(--accent);color:#14213d}
+.due>span{margin-left:auto;white-space:nowrap;font-size:20px;font-weight:800}
+h3{margin:10px 0 6px}
+a{color:inherit}
+li{margin:4px 0}
+.bus{background:var(--accent);color:#14213d;border:2px solid #fff;border-radius:12px;box-shadow:0 2px 6px #0006;font:700 13px system-ui;text-align:center;line-height:20px}
+.old{opacity:.45}
+.est{background:#fff;border:2px dashed #14213d}
+.key{display:inline-block;padding:0 6px;border:2px solid #14213d}
+.est.key{border-style:dashed}
+#return{display:none;position:fixed;z-index:2000;left:12px;bottom:calc(28px + env(safe-area-inset-bottom));min-height:52px;background:var(--card);box-shadow:0 4px 14px #0005}
+.full header,.full #panel{display:none}.full #map{margin-top:0}.full #return{display:block}
+h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.5px;text-align:center}
+h1 span{background:var(--accent);color:#14213d;padding:0 8px;border-radius:10px}
+footer{padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);font-size:13px;position:relative;z-index:1000}
+#panel{border-radius:20px 20px 0 0;max-height:36%;padding-bottom:8px}.full footer{display:none}
+.main.alt{margin-bottom:6px;background:var(--accent);color:#14213d}
+h1 a{text-decoration:none}.row>button{flex:1}.wide{width:100%;margin-top:6px}
+.nomap #map,.nomap .mapinfo{display:none}.full #map{display:block}
+.nomap #panel{max-height:none;border-radius:0;box-shadow:none}
+#panel button.star{width:auto;display:inline-block;margin:0 0 0 8px;min-height:36px;padding:2px 12px}
+label{display:block;font-size:15px;font-weight:700}
+.nomap{height:auto;min-height:100%}.nomap footer{order:1;margin-top:0;border-top:0}.nomap #panel{order:2;flex:none;overflow:visible}
+.dir{position:absolute;left:50%;top:50%;width:0;height:0}.dir i{position:absolute;left:-7px;top:-26px;border:7px solid transparent;border-top:0;border-bottom:12px solid #d6001c}
+body{height:auto;min-height:100%}#map{flex:none;height:45vh;margin-top:0}#panel{max-height:none;overflow:visible}
+body.board:not(.nomap):not(.full){height:100%}.board:not(.nomap):not(.full) #map{height:22vh}
+.board:not(.nomap):not(.full) #panel{flex:1;min-height:0;overflow:auto}.board:not(.nomap):not(.full) footer{display:none}
+.full #map{height:100vh;height:100dvh}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:9px;background:#127a3a;color:#fff}
+.tag.sched{background:transparent;color:inherit;border:2px dashed currentColor}
+.bus{background:#127a3a;color:#fff}.bus.est{background:#fff;color:#444;border:2px dashed #444}
+.fav{display:flex;gap:6px;align-items:center}#panel .fav button{width:auto}#panel .fav [data-open]{flex:1}
+/* classic Dublin Bus blue and yellow */
+:root{--bg:#f3f6fb;--card:#fff;--ink:#0b1f4d;--line:#cfd9ee;--brand:#003a8c;--accent:#ffcc00}
+@media(prefers-color-scheme:dark){:root{--bg:#07132e;--card:#0f2150;--ink:#f4f7ff;--line:#2c447d;--brand:#1f5fd1}}
+header{background:linear-gradient(160deg,#003a8c,#001f54);color:#fff;border-bottom:6px solid var(--accent);border-radius:0 0 24px 24px;padding-bottom:14px}
+h1 span{color:#001f54;border-radius:999px;padding:0 12px}
+.main{border-radius:16px;box-shadow:0 3px 10px #001f5433}.main.alt{color:#001f54}
+#myStops,#myRoutes,#find,#show{background:var(--brand);border-color:var(--brand);color:#fff}
+#toggle{border:2px solid var(--brand)}
+input{border:2px solid var(--line)}input:focus{border-color:var(--brand)}
+h3{border-left:6px solid var(--accent);padding-left:10px}
+.due>b{background:var(--accent);color:#001f54;border-bottom:3px solid #003a8c}
+#panel button.star{background:var(--accent);border-color:var(--accent);color:#001f54}
+#panel #close{width:auto;margin-left:auto;background:var(--brand);border-color:var(--brand);color:#fff;text-align:center;position:sticky;top:6px;z-index:5}
+</style>
+</head>
+<body>
+<header><h1><a href="#" id="home">Dublin Bus <span>Checker</span></a></h1></header>
+<div id="map"></div>
+<button id="return">← Back</button>
+<div id="panel" aria-live="polite"></div>
+<footer>
+<button id="around" class="main alt">Buses Near Me</button>
+<button id="me" class="main">Bus Stops Near Me</button>
+<div class="row"><button id="myStops">★ My Stops</button><button id="myRoutes">★ My Routes</button></div>
+<label for="stop">Search by Stop</label>
+<div class="row"><input id="stop" inputmode="numeric" placeholder="Stop number"><button id="find">Go</button></div>
+<label for="route">Search by Route No.</label>
+<div class="row"><input id="route" placeholder="e.g. 39A"><button id="show">Go</button></div>
+<button id="toggle" class="wide">Hide map</button>
+<div class="mapinfo"><span class="bus key">39A</span> ● Live GPS &nbsp; <span class="bus est key">39A</span> Scheduled only, not live</div>
+<div id="est" class="mapinfo" role="status">Enter a route to add buses that aren’t tracked.</div>
+<div id="status" class="mapinfo">Loading buses…</div>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const API='https://bustimes.org';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const map=L.map('map').setView([53.3498,-6.2603],14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap · Bus data: bustimes.org'}).addTo(map);
+const buses=L.layerGroup().addTo(map),stops=L.layerGroup().addTo(map);
+let timer,busy;
+
+const bounds=()=>{const b=map.getBounds();return `ymax=${b.getNorth()}&xmax=${b.getEast()}&ymin=${b.getSouth()}&xmin=${b.getWest()}`};
+async function get(path,signal){
+  const r=await fetch(API+path,{signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+const arrow=h=>h==null?'':`<span class="dir" style="transform:rotate(${Number(h)}deg)"><i></i></span>`;
+const lateness=d=>d==null?'':Math.abs(d)<60?'On time':`${Math.round(Math.abs(d)/60)} min ${d>0?'late':'early'}`;
+
+async function refresh(){
+  clearTimeout(timer);
+  if(document.hidden||!$('map').offsetHeight)return;
+  busy?.abort();busy=new AbortController();
+  try{
+    if(map.getZoom()<12){buses.clearLayers();$('status').textContent='Zoom in to see buses';}
+    else{
+      const list=await get('/vehicles.json?'+bounds(),busy.signal);
+      const want=$('route').value.trim().toUpperCase();
+      buses.clearLayers();let n=0;
+      for(const v of list){
+        const line=v.service?.line_name||v.vehicle?.name||'?';
+        if(want&&line.toUpperCase()!==want)continue;
+        const old=Date.now()-new Date(v.datetime)>180000;
+        L.marker([v.coordinates[1],v.coordinates[0]],{title:`${line} to ${v.destination||'unknown'}`,
+          icon:L.divIcon({className:'bus'+(old?' old':''),html:arrow(v.heading)+esc(line),iconSize:[38,24]})})
+          .on('click',()=>showBus(v,line)).addTo(buses);
+        n++;
+      }
+      $('status').textContent=`${n} buses, updated ${new Date().toLocaleTimeString('en-IE')}`;
+    }
+  }catch(e){
+    if(e.name==='AbortError')return;
+    $('status').textContent=`Couldn’t reach bustimes.org (${e.message}). Retrying.`;
+  }
+  timer=setTimeout(refresh,15000);
+}
+
+async function showBus(v,line){
+  leaveMap();
+  closeBoard();
+  const link=v.service?.url?`<a target="_blank" href="${API+esc(v.service.url)}">Full route timetable</a>`:'';
+  const head=`<h3>${esc(line)} to ${esc(v.destination||'unknown')}</h3><p>${lateness(v.delay)} Last seen ${new Date(v.datetime).toLocaleTimeString('en-IE')}. ${link}</p>`;
+  $('panel').innerHTML=head;
+  if(!v.trip_id)return;
+  try{
+    const trip=await get(`/api/trips/${v.trip_id}/`);
+    $('panel').innerHTML=head+'<ul>'+trip.times.map(t=>`<li>${esc((t.aimed_departure_time||t.aimed_arrival_time||'').slice(0,5))} ${esc(stopName(t.stop?.name,t.stop?.atco_code))}</li>`).join('')+'</ul>';
+  }catch{$('panel').innerHTML=head+'<p>Timetable for this trip didn’t load.</p>';}
+}
+
+async function loadStops(){
+  if(!$('map').offsetHeight)return;
+  if(map.getZoom()<16){stops.clearLayers();return;}
+  try{
+    const data=await get('/stops.json?'+bounds());
+    stops.clearLayers();
+    for(const f of data.features){
+      const [x,y]=f.geometry.coordinates,p=f.properties;
+      L.circleMarker([y,x],{radius:6,color:'#10233f',fillColor:'#fff',fillOpacity:1})
+        .on('click',()=>openBoard(atcoOf(p.url),p.name)).addTo(stops);
+    }
+  }catch{}
+}
+
+let wait;
+map.on('moveend',()=>{clearTimeout(wait);wait=setTimeout(()=>{refresh();loadStops()},500)});
+let near=[],board=0,boardTimer;
+const trips=new Map();
+const atcoOf=url=>decodeURIComponent(url.split('/stops/')[1]||'').split(/[/?]/)[0];
+const stopName=(name,atco)=>{const n=String(atco||'').match(/^82\d0DB0*(\d+)/i)?.[1];return n?`${name||'Stop'} (${n})`:name||'Stop'};
+const resize=on=>{document.body.classList.toggle('board',on);map.invalidateSize();if(on)scrollTo(0,0)};
+const closeBoard=()=>{resize(false);board++;clearTimeout(boardTimer)};
+const mins=t=>{const [h,m]=t.split(':');return h*60+ +m};
+const dublinNow=()=>mins(new Date().toLocaleTimeString('en-GB',{timeZone:'Europe/Dublin',hour:'2-digit',minute:'2-digit'}));
+
+async function openBoard(atco,name){
+  leaveMap();closeBoard();spot.clearLayers();resize(true);const mine=board;
+  const head=`<button id="close">✕ Close</button>${near.length?'<button id="back">Other stops near me</button>':''}<h3>${esc(stopName(name,atco))}<button class="star"></button></h3>`;
+  const foot=`<p><a target="_blank" href="${API}/stops/${encodeURIComponent(atco)}">Full timetable for this stop</a></p>`;
+  const draw=body=>{
+    if(mine!==board)return;
+    $('panel').innerHTML=head+body+foot;
+    if($('back'))$('back').onclick=showNear;
+    $('close').onclick=()=>{closeBoard();spot.clearLayers();$('panel').innerHTML=''};
+    const star=$('panel').querySelector('.star');
+    star.textContent=starText(isStop(atco));
+    star.onclick=()=>star.textContent=starText(toggleStop(atco,name));
+    $('panel').querySelectorAll('[data-pos]').forEach(x=>x.onclick=()=>viewBus(x.dataset));
+  };
+  draw('<p>Checking for buses…</p>');
+  async function update(){
+    if(mine!==board)return;
+    try{
+      if(!document.hidden){
+        const services=(await get('/api/services/?stops='+encodeURIComponent(atco))).results;
+        const list=services.length?await get('/vehicles.json?service='+services.map(x=>x.id).join(',')):[];
+        const due=(await Promise.all(list.filter(v=>v.trip_id).map(async v=>{
+          try{
+            if(!trips.has(v.trip_id))trips.set(v.trip_id,await get(`/api/trips/${v.trip_id}/`));
+            const t=trips.get(v.trip_id).times.find(x=>x.stop?.atco_code===atco);
+            const time=t&&(t.aimed_departure_time||t.aimed_arrival_time);
+            if(!time)return;
+            let wait=mins(time)+Math.round(Math.max(v.delay||0,0)/60)-dublinNow();
+            wait=((wait+720)%1440+1440)%1440-720;
+            if(wait<0||wait>90)return;
+            return {live:true,wait,head:v.heading,pos:[v.coordinates[1],v.coordinates[0]],seen:v.datetime,line:v.service?.line_name,to:v.destination,note:lateness(v.delay)};
+          }catch{}
+        }))).filter(Boolean).sort((a,b)=>a.wait-b.wait);
+        const row=rows=>rows.map(d=>`<div class="due"><b>${esc(d.line)}</b><div>${esc(d.to)}<br><small>${d.live?'<span class="tag">● Live</span> '+d.note:'<span class="tag sched">Scheduled</span> No live data'}</small>${d.live?`<br><button data-pos="${d.pos.join(',')}" data-line="${esc(d.line)}" data-seen="${esc(d.seen)}" data-to="${esc(d.to)}" data-head="${d.head??''}">View on map</button>`:''}</div><span>${d.wait<1?'Due':d.wait+' min'}</span></div>`).join('');
+        draw(row(due)+'<p>Loading scheduled buses…</p>');
+        let extra=[],failed=false;
+        try{extra=await timetabled(services,atco,new Set(list.map(v=>v.trip_id)))}catch{failed=true}
+        const all=[...due,...extra].sort((a,b)=>a.wait-b.wait);
+        draw((all.length?row(all):'<p>No buses found in the next hour. Check the full timetable below.</p>')+(failed?'<p>Scheduled buses didn’t load, so only live ones are shown.</p>':''));
+      }
+    }catch{draw('<p>Couldn’t load live times. Trying again in 30 seconds.</p>');}
+    if(mine===board)boardTimer=setTimeout(update,30000);
+  }
+  update();
+}
+
+const spot=L.layerGroup().addTo(map);
+function viewBus(d){
+  const at=d.pos.split(',').map(Number);
+  spot.clearLayers();
+  if(!document.body.classList.contains('full'))history.pushState({full:1},'');
+  document.body.classList.add('full');
+  map.invalidateSize();
+  map.setView(at,16,{animate:false});
+  L.circleMarker(at,{radius:22,color:'#d6001c',weight:4,fill:false}).addTo(spot);
+  L.popup({offset:[0,-24]}).setLatLng(at).setContent(`<b>${esc(d.line)} to ${esc(d.to)}</b><br>${d.head?'Travelling '+compass(Number(d.head))+'<br>':''}Seen here at ${new Date(d.seen).toLocaleTimeString('en-IE')}`).addTo(spot);
+}
+function leaveMap(){
+  if(!document.body.classList.contains('full'))return;
+  document.body.classList.remove('full');
+  spot.clearLayers();
+  map.invalidateSize();
+}
+$('return').onclick=()=>history.back();
+addEventListener('popstate',leaveMap);
+const tripLists=new Map();
+async function timetabled(services,atco,live,ahead=60){
+  const date=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Dublin'}),now=dublinNow(),todo=[];
+  for(const sv of services){
+    const key=sv.id+date;
+    if(!tripLists.has(key))tripLists.set(key,await pages(`/api/trips/?service=${sv.id}&date=${date}`));
+    for(const t of tripLists.get(key))if(!live.has(t.id)&&t.start&&t.end&&mins(t.end)>=now&&mins(t.start)<=now+ahead)todo.push({id:t.id,start:mins(t.start),line:sv.line_name});
+  }
+  todo.sort((a,b)=>a.start-b.start);
+  const out=[];
+  for(let i=0;i<Math.min(todo.length,60);i+=6){
+    await Promise.all(todo.slice(i,i+6).map(async c=>{
+      const times=(await detail(c.id)).times,x=times.find(t=>t.stop?.atco_code===atco);
+      const time=x&&(x.aimed_departure_time||x.aimed_arrival_time);
+      if(!time)return;
+      const wait=mins(time)-now;
+      if(wait>=0&&wait<=ahead)out.push({live:false,wait,line:c.line,to:times.at(-1).stop?.name});
+    }));
+  }
+  return out;
+}
+async function findStop(){
+  const num=$('stop').value.trim();
+  if(!/^\d{1,6}$/.test(num)){closeBoard();$('panel').textContent='Enter the number shown on the stop, e.g. 793.';return;}
+  const atco='8220DB'+num.padStart(6,'0');
+  near=[];
+  let name='';
+  try{
+    const st=await get(`/api/stops/${atco}/`);
+    name=st.long_name||st.name||st.common_name||'';
+    map.setView([st.location[1],st.location[0]],17);
+  }catch{}
+  openBoard(atco,name);
+}
+$('find').onclick=findStop;
+$('stop').addEventListener('keydown',e=>{if(e.key==='Enter')findStop()});
+
+function showNear(){
+  closeBoard();
+  $('panel').innerHTML=near.length?'<h3>Pick your stop</h3>'+near.map((x,i)=>`<button data-i="${i}">${esc(stopName(x.name,x.atco))}, ${x.d} m</button>`).join(''):'<p>No stops found close by.</p>';
+  $('panel').querySelectorAll('[data-i]').forEach(btn=>btn.onclick=()=>{const x=near[btn.dataset.i];openBoard(x.atco,x.name)});
+}
+async function nearby(at){
+  closeBoard();map.setView(at,17);
+  $('panel').textContent='Finding stops…';
+  const b=at.toBounds(800);
+  try{
+    const data=await get(`/stops.json?ymax=${b.getNorth()}&xmax=${b.getEast()}&ymin=${b.getSouth()}&xmin=${b.getWest()}`);
+    near=data.features.map(f=>{
+      const [x,y]=f.geometry.coordinates;
+      return {name:f.properties.name,atco:atcoOf(f.properties.url),d:Math.round(map.distance(at,[y,x]))};
+    }).sort((a,b)=>a.d-b.d).slice(0,6);
+    showNear();
+  }catch{$('panel').textContent='Stops didn’t load. Try again.';}
+}
+let locate=nearby;
+const compass=h=>h==null?'':['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(h/45)%8]+'bound';
+async function around(at){
+  closeBoard();const mine=board;near=[];map.setView(at,15);resize(true);let limit=10;
+  $('panel').innerHTML='<p>Finding buses around you…</p>';
+  async function update(){
+    if(mine!==board)return;
+    try{
+      if(!document.hidden){
+        const box=m=>{const b=at.toBounds(m);return `ymax=${b.getNorth()}&xmax=${b.getEast()}&ymin=${b.getSouth()}&xmin=${b.getWest()}`};
+        const [data,list]=await Promise.all([get('/stops.json?'+box(1600)),get('/vehicles.json?'+box(10000))]);
+        const local=new Map(data.features.map(f=>{const [x,y]=f.geometry.coordinates;return [atcoOf(f.properties.url),{name:f.properties.name,d:Math.round(map.distance(at,[y,x]))}]}));
+        const far=v=>map.distance(at,[v.coordinates[1],v.coordinates[0]]);
+        const found=(await Promise.all(list.filter(v=>v.trip_id).sort((a,b)=>far(a)-far(b)).slice(0,60).map(async v=>{
+          try{
+            const next=(await detail(v.trip_id)).times.map(t=>{
+              const stop=local.get(t.stop?.atco_code),time=t.aimed_departure_time||t.aimed_arrival_time;
+              if(!stop||!time)return;
+              let wait=mins(time)+Math.round(Math.max(v.delay||0,0)/60)-dublinNow();
+              wait=((wait+720)%1440+1440)%1440-720;
+              if(wait>=0&&wait<=90)return {...stop,atco:t.stop.atco_code,wait};
+            }).filter(Boolean).sort((a,b)=>a.d-b.d)[0];
+            if(next)return {v,next,away:Math.round(far(v))};
+          }catch{}
+        }))).filter(Boolean);
+        // later buses not yet tracked, from the timetables of the two closest stops
+        const seen=new Set(list.map(v=>v.trip_id));let partial=false;
+        for(const [atco,stop] of [...local].sort((a,b)=>a[1].d-b[1].d).slice(0,2)){
+          try{
+            const services=(await get('/api/services/?stops='+encodeURIComponent(atco))).results;
+            for(const x of await timetabled(services,atco,seen,90))found.push({next:{...stop,atco,wait:x.wait},x});
+          }catch{partial=true}
+        }
+        found.sort((a,b)=>a.next.wait-b.next.wait);
+        if(mine!==board)return;
+        $('panel').innerHTML='<button id="close">✕ Close</button><h3>Buses near me</h3>'+(found.length?found.slice(0,limit).map(({v,next,away,x})=>{
+          if(x)return `<div class="due"><b>${esc(x.line)}</b><div>To ${esc(x.to)}<br><small><span class="tag sched">Scheduled</span> No live data<br>Your stop: ${esc(stopName(next.name,next.atco))}, ${next.d} m</small></div><span>${next.wait<1?'Due':next.wait+' min'}</span></div>`;
+          const line=v.service?.line_name||'?';
+          return `<div class="due"><b>${esc(line)}</b><div>To ${esc(v.destination)} ${compass(v.heading)}<br><small><span class="tag">● Live</span> Bus is ${away} m from you.<br>Your stop: ${esc(stopName(next.name,next.atco))}, ${next.d} m</small><br><button data-pos="${v.coordinates[1]},${v.coordinates[0]}" data-line="${esc(line)}" data-seen="${esc(v.datetime)}" data-to="${esc(v.destination)}" data-head="${v.heading??''}">View on map</button></div><span>${next.wait<1?'Due':next.wait+' min'}</span></div>`}).join(''):'<p>No buses found for stops near you in the next 90 minutes.</p>')+(partial?'<p>Some scheduled buses didn’t load.</p>':'')+(found.length>limit?'<button id="more">Show more buses</button>':'');
+        if($('more'))$('more').onclick=()=>{limit+=10;clearTimeout(boardTimer);update()};
+        $('close').onclick=()=>{closeBoard();$('panel').innerHTML=''};
+        $('panel').querySelectorAll('[data-pos]').forEach(x=>x.onclick=()=>viewBus(x.dataset));
+      }
+    }catch{if(mine===board)$('panel').innerHTML='<p>Couldn’t load buses. Trying again in 30 seconds.</p>';}
+    if(mine===board)boardTimer=setTimeout(update,30000);
+  }
+  update();
+}
+map.on('locationfound',e=>locate(e.latlng));
+map.on('locationerror',e=>{
+  closeBoard();
+  const why=!isSecureContext?'This page needs an https web address.':e.code===1?'Location is blocked. Allow it for this site in your browser and phone settings.':'Your phone couldn’t get a position.';
+  $('panel').innerHTML=`<p>${why}</p><button id="centre">Use the middle of the map instead</button>`;
+  $('centre').onclick=()=>locate(map.getCenter());
+});
+const findMe=next=>{closeBoard();locate=next;$('panel').textContent='Finding you…';map.locate({enableHighAccuracy:true,timeout:15000})};
+$('me').onclick=()=>findMe(nearby);
+$('around').onclick=()=>findMe(around);
+const ghosts=L.layerGroup().addTo(map),places=new Map();
+let run=0,ghostTimer;
+async function detail(id){
+  if(!trips.has(id))trips.set(id,await get(`/api/trips/${id}/`));
+  return trips.get(id);
+}
+async function where(stop){
+  if(stop.location)return stop.location;
+  if(!places.has(stop.atco_code))places.set(stop.atco_code,(await get(`/api/stops/${stop.atco_code}/`)).location);
+  return places.get(stop.atco_code);
+}
+async function pages(path){
+  let out=[];
+  for(let i=0;path&&i<8;i++){
+    const d=await get(path);out=out.concat(d.results);
+    path=d.next?d.next.replace(/^https?:\/\/[^/]+/,''):null;
+  }
+  return out;
+}
+async function scheduled(){
+  clearTimeout(ghostTimer);const mine=++run;ghosts.clearLayers();
+  const line=$('route').value.trim().toUpperCase();
+  const say=t=>{if(mine===run)$('est').textContent=t};
+  if(!line)return say('Enter a route to add buses that aren’t tracked.');
+  if(document.hidden)return;
+  try{
+    say(`Checking the ${line} timetable…`);
+    const services=(await pages('/api/services/?search='+encodeURIComponent(line))).filter(x=>x.line_name?.toUpperCase()===line);
+    const date=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Dublin'}),now=dublinNow();
+    let n=0;const rows=[];
+    const item=(isLive,to,info)=>`<div class="due"><b>${esc(line)}</b><div>To ${esc(to)}<br><small>${isLive?'<span class="tag">● Live</span> ':'<span class="tag sched">Scheduled</span> '}${esc(info)}</small></div></div>`;
+    for(const sv of services){
+      const tracked=await get('/vehicles.json?service='+sv.id),live=new Set(tracked.map(v=>v.trip_id));
+      for(const v of tracked)rows.push(item(true,v.destination,lateness(v.delay)));
+      const list=await pages(`/api/trips/?service=${sv.id}&date=${date}`);
+      for(const t of list){
+        if(mine!==run)return;
+        if(live.has(t.id)||!t.start||!t.end||now<mins(t.start)||now>mins(t.end))continue;
+        const d=await detail(t.id),times=d.times;
+        if(!/^82[2-5]0/.test(times[0]?.stop?.atco_code||''))break;
+        const at=x=>mins(x.aimed_departure_time||x.aimed_arrival_time||'99:00');
+        const i=times.findIndex(x=>at(x)>now);
+        if(i<1)continue;
+        const a=times[i-1],b=times[i],f=Math.min(1,Math.max(0,(now-at(a))/(at(b)-at(a))));
+        const p=await where(a.stop),q=await where(b.stop);
+        if(mine!==run)return;
+        L.marker([p[1]+(q[1]-p[1])*f,p[0]+(q[0]-p[0])*f],{icon:L.divIcon({className:'bus est',html:arrow((Math.atan2((q[0]-p[0])*Math.cos(p[1]*Math.PI/180),q[1]-p[1])*180/Math.PI+360)%360)+esc(line),iconSize:[38,24]})})
+          .bindPopup(`<b>${esc(line)} to ${esc(b.stop.name&&times.at(-1).stop.name)}</b><br>Not tracked. Position estimated from the timetable; it may be late or cancelled.`).addTo(ghosts);
+        rows.push(item(false,times.at(-1).stop.name,'Near '+b.stop.name+' by timetable'));
+        n++;
+      }
+    }
+    if(mine===run&&$('routeList'))$('routeList').innerHTML=rows.join('')||'<p>No buses on this route right now.</p>';
+    say(services.length?`${n} untracked ${line} buses due to be on the road.`:`No route ${line} found.`);
+  }catch{say('Couldn’t load the timetable estimate.');if($('routeList'))$('routeList').textContent='Couldn’t load this route. Tap Close or search again.';}
+  if(mine===run)ghostTimer=setTimeout(scheduled,60000);
+}
+let favs={stops:[],routes:[]};
+try{favs={...favs,...JSON.parse(localStorage.getItem('busFavs'))}}catch{}
+const save=()=>{try{localStorage.setItem('busFavs',JSON.stringify(favs))}catch{}};
+const isStop=atco=>favs.stops.some(x=>x.atco===atco);
+const starText=on=>on?'★ Saved':'☆ Save';
+function toggleStop(atco,name){
+  favs.stops=isStop(atco)?favs.stops.filter(x=>x.atco!==atco):[...favs.stops,{atco,name}];
+  save();return isStop(atco);
+}
+function setMap(on){
+  const c=map.getCenter(),z=map.getZoom();
+  document.body.classList.toggle('nomap',!on);
+  $('toggle').textContent=on?'Hide map':'Show map';
+  if(on){map.invalidateSize({pan:false});map.setView(c,z,{animate:false});refresh();loadStops();}
+}
+$('toggle').onclick=()=>setMap(document.body.classList.contains('nomap'));
+function showRoute(value){
+  const line=value.trim().toUpperCase();
+  if(!line)return;
+  $('route').value=line;
+  closeBoard();setMap(true);map.setZoom(12);
+  $('panel').innerHTML=`<button id="close">✕ Close</button><h3>Route ${esc(line)}<button class="star">${starText(favs.routes.includes(line))}</button></h3>`;
+  $('panel').querySelector('.star').onclick=e=>{
+    favs.routes=favs.routes.includes(line)?favs.routes.filter(x=>x!==line):[...favs.routes,line];
+    save();e.target.textContent=starText(favs.routes.includes(line));
+  };
+  $('close').onclick=()=>{closeBoard();$('panel').innerHTML='';$('route').value='';scheduled();refresh()};
+  $('panel').insertAdjacentHTML('beforeend','<div id="routeList">Loading buses on this route…</div>');
+  resize(true);
+  refresh();scheduled();
+}
+$('show').onclick=()=>showRoute($('route').value);
+$('route').addEventListener('keydown',e=>{if(e.key==='Enter')showRoute($('route').value)});
+$('route').addEventListener('input',()=>{if(!$('route').value){scheduled();refresh();}});
+function showFavs(title,items,label,open){
+  closeBoard();near=[];
+  $('panel').innerHTML=`<h3>${title}</h3>`+(items.length?items.map((x,i)=>`<button data-i="${i}">${esc(label(x))}</button>`).join(''):'<p>Nothing saved yet. Open a stop or route and tap ☆ Save.</p>');
+  $('panel').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>open(items[b.dataset.i]));
+}
+function myStops(){
+  closeBoard();near=[];
+  $('panel').innerHTML='<h3>My Stops</h3>'+(favs.stops.length?favs.stops.map((x,i)=>`<div class="fav"><button data-open="${i}">${x.nick?`${esc(x.nick)}<br><small>${esc(stopName(x.name,x.atco))}</small>`:esc(stopName(x.name,x.atco))}</button><button data-nick="${i}">✎ Nickname</button></div>`).join(''):'<p>Nothing saved yet. Open a stop and tap ☆ Save.</p>');
+  $('panel').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{const x=favs.stops[b.dataset.open];openBoard(x.atco,x.name)});
+  $('panel').querySelectorAll('[data-nick]').forEach(b=>b.onclick=()=>editNick(b.parentElement,favs.stops[b.dataset.nick]));
+}
+function editNick(row,x){
+  row.innerHTML=`<input maxlength="30" placeholder="e.g. Towards town" aria-label="Nickname for ${esc(stopName(x.name,x.atco))}" value="${esc(x.nick||'')}"><button>Save</button>`;
+  const input=row.querySelector('input');
+  const done=()=>{x.nick=input.value.trim();save();myStops()};
+  row.querySelector('button').onclick=done;
+  input.onkeydown=e=>{if(e.key==='Enter')done()};
+  input.focus();
+}
+$('myStops').onclick=myStops;
+$('myRoutes').onclick=()=>showFavs('My Routes',favs.routes,x=>'Route '+x,showRoute);
+document.querySelector('footer').addEventListener('click',e=>{
+  if(e.target.closest('button:not(#toggle)'))setTimeout(()=>{if(!document.body.classList.contains('board'))$('panel').scrollIntoView({behavior:'smooth'})},100);
+});
+function closePanel(){
+  leaveMap();closeBoard();spot.clearLayers();near=[];
+  $('panel').innerHTML='';$('stop').value='';$('route').value='';
+  scheduled();refresh();scrollTo(0,0);
+}
+new MutationObserver(()=>{
+  if(!$('panel').childNodes.length)return;
+  if(!$('close'))$('panel').insertAdjacentHTML('afterbegin','<button id="close">✕ Close</button>');
+  $('close').onclick=closePanel;
+}).observe($('panel'),{childList:true});
+$('home').onclick=e=>{
+  e.preventDefault();leaveMap();closeBoard();spot.clearLayers();near=[];
+  $('panel').innerHTML='';$('stop').value='';$('route').value='';
+  scheduled();setMap(true);
+};
+document.addEventListener('visibilitychange',scheduled);
+document.addEventListener('visibilitychange',refresh);
+refresh();
+</script>
+</body>
+</html>
